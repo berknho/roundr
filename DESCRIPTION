@@ -1,0 +1,23 @@
+Package: roundr
+Title: Incorporate Rounding for Discrete Data Modeling
+Version: 1.0.0.9000
+Authors@R: 
+    c(
+    person("Berkeley", "Ho", email = "berknho@gmail.com", role = c("aut", "cre")),
+    person("Mevin", "Hooten", email = "mevin.hooten@austin.utexas.edu", role = c("aut")),
+    person("Amanda", "Glazer", email = "amanda.glazer@austin.utexas.edu", role = c("aut")),
+    person("Layla", "Parast", email = "parast@austin.utexas.edu", role = c("aut"))
+    )
+Description: Provides density, distribution and random number generator functions to account for discretization in data where recorded values mask the underlying measurement process. Details on methodology are described in Glazer, Parast and Hooten (2026) <https://doi.org/10.1080/00031305.2025.2604812>.
+License: MIT + file LICENSE
+Depends: 
+    R (>= 4.1.0)
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Imports: 
+    rlang,
+    statmod
+Suggests: 
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
