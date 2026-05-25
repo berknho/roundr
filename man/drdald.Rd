@@ -2,7 +2,7 @@
 % Please edit documentation in R/ALD.R
 \name{drdald}
 \alias{drdald}
-\title{Returns the probability mass function for the rounded asymmetric Laplace distribution}
+\title{The Rounded Asymmetric Laplace Distribution}
 \usage{
 drdald(
   x,
@@ -11,7 +11,9 @@ drdald(
   tau = 0.5,
   n.quad = 7,
   thresh = 1e-20,
-  log = FALSE
+  log = FALSE,
+  theta = NULL,
+  weights = NULL
 )
 }
 \arguments{
@@ -30,6 +32,10 @@ approximation.}
 before taking logarithms when \code{log.p = TRUE}.}
 
 \item{log}{Logical. If TRUE, probabilities p are given as log(p).}
+
+\item{theta}{Vector of nodes used for approximation.}
+
+\item{weights}{Vector of weights used for approximation.}
 }
 \value{
 A vector of densities.

@@ -2,7 +2,7 @@
 % Please edit documentation in R/normal.R
 \name{drpnorm}
 \alias{drpnorm}
-\title{Returns the Cumulative Distribution Function for the rounded normal distribution}
+\title{The Rounded Normal Distribution}
 \usage{
 drpnorm(
   q,
@@ -12,7 +12,9 @@ drpnorm(
   log.p = FALSE,
   n.quad = 7,
   thresh = 1e-20,
-  tails = 10
+  tails = 10,
+  theta = NULL,
+  weights = NULL
 )
 }
 \arguments{
@@ -34,6 +36,10 @@ approximation.}
 before taking logarithms when \code{log.p = TRUE}.}
 
 \item{tails}{Numeric. Threshold used to generate probabilities for sampling.}
+
+\item{theta}{Vector of nodes used for approximation.}
+
+\item{weights}{Vector of weights used for approximation.}
 }
 \value{
 Vector of cumulative probability densities for the given quantiles.

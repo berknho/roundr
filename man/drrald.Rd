@@ -2,7 +2,7 @@
 % Please edit documentation in R/ALD.R
 \name{drrald}
 \alias{drrald}
-\title{Returns randomly generated values from the rounded asymmetric Laplace distribution}
+\title{The Rounded Asymmetric Laplace Distribution}
 \usage{
 drrald(
   n,

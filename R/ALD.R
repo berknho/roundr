@@ -1,3 +1,60 @@
+#' Helper function for \code{"drdald"} to return the probability mass function for the rounded Asymmetric Laplace Distribution
+#'
+#' @param x Vector of quantiles.
+#' @param mu Vector of location parameters.
+#' @param sigma Vector of scale parameters.
+#' @param tau Vector of skewness parameters.
+#' @param n.quad Numeric. The degree of a Legendre polynomial used for
+#'  approximation.
+#' @param thresh Numeric. Threshold used to truncate small probability values
+#'  before taking logarithms when \code{log.p = TRUE}.
+#' @param log Logical. If TRUE, probabilities p are given as log(p).
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
+#'
+#' @returns A vector of densities
+#' @noRd
+drdald_helper <- function(x, mu = 0, sigma = 1, tau = 0.5,
+                          n.quad = 7, thresh = 1e-20, log = FALSE,
+                          theta = NULL, weights = NULL){
+
+  # initialize values for density
+  dens <- rep(if(log) -Inf else 0, length(x))
+
+  # get indexes on where to calculate density
+  idx <- x %% 1 == 0
+  n = length(x)
+  mu_vec = vectorize_parameter(mu, n)
+  sigma_vec = vectorize_parameter(sigma, n)
+  tau_vec = vectorize_parameter(tau, n)
+
+  if(any(idx)){
+    vals = get_density(n.quad = n.quad,
+                       x = x[idx],
+                       dist = "ald",
+                       mu = mu_vec[idx],
+                       sigma = sigma_vec[idx],
+                       tau = tau_vec[idx],
+                       theta = theta,
+                       weights = weights
+    )
+
+    if(log){
+      vals[vals < thresh] = thresh
+      vals = log(vals)
+    }
+
+    dens[idx] <- vals
+
+  }
+
+  return(dens)
+
+}
+
+
+#' The Rounded Asymmetric Laplace Distribution
+#'
 #' Returns the probability mass function for the rounded asymmetric Laplace distribution
 #'
 #' @param x Vector of quantiles.
@@ -9,6 +66,8 @@
 #' @param thresh Numeric. Threshold used to truncate small probability values
 #'  before taking logarithms when \code{log.p = TRUE}.
 #' @param log Logical. If TRUE, probabilities p are given as log(p).
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
 #'
 #' @returns A vector of densities.
 #' @export
@@ -24,8 +83,8 @@
 #' tau = 0.5
 #' drdald(x = x, mu = mu, sigma = sigma, tau = tau, log = TRUE)
 drdald <- function(x, mu = 0, sigma = 1, tau = 0.5,
-                   n.quad = 7, thresh = 1e-20,
-                   log = FALSE){
+                   n.quad = 7, thresh = 1e-20, log = FALSE,
+                   theta = NULL, weights = NULL){
 
   # check user-defined arguments are valid
   check_function_args(
@@ -33,7 +92,8 @@ drdald <- function(x, mu = 0, sigma = 1, tau = 0.5,
                         n.quad = n.quad, thresh = thresh),
     length_args = list(x = x, mu = mu, sigma = sigma, tau = tau,
                        n.quad = n.quad, thresh = thresh, log = log),
-    range_args = list(sigma = sigma, tau = tau, n.quad = n.quad, thresh = thresh),
+    range_args = list(sigma = sigma, tau = tau,
+                      n.quad = n.quad, thresh = thresh),
     logical_args = list(log = log),
     min_l = list(x = 1, mu = 1, sigma = 1, tau = 1,
              n.quad = 1, thresh = 1, log = 1),
@@ -44,35 +104,10 @@ drdald <- function(x, mu = 0, sigma = 1, tau = 0.5,
     inclusive = list(sigma = "bottom", tau = "exclusive", n.quad = "bottom",
                      thresh = "exclusive")
   )
+  check_quadrature(theta, weights)
 
-  # get indexes where element is not integer
-  na_idx = which(x %% 1 != 0)
-
-  # get densities for integer input
-  x_calc = x[x %% 1 == 0]
-
-  if(length(x_calc) > 0){
-
-    dens = get_density(n.quad = n.quad, x = x_calc,
-                       mu = mu, sigma = sigma, tau = tau, dist = "ald")
-
-    if(log == TRUE){
-      dens[dens<thresh] = thresh
-      dens = log(dens)
-    }
-  }
-  # if no valid inputs return vector of 0s
-  else{
-    return(rep(0, length(x)))
-  }
-
-  # add 0s for non integer elements
-  if(length(na_idx) > 0){
-    for(i in 1:length(na_idx)){
-      dens = append(dens, 0, after = na_idx[i]-1)
-    }
-  }
-
+  ## computing density ##
+  dens <- drdald_helper(x, mu, sigma, tau, n.quad, thresh, log, theta, weights)
   return(dens)
 
 }
@@ -91,35 +126,15 @@ drdald <- function(x, mu = 0, sigma = 1, tau = 0.5,
 #' @param thresh Numeric. Threshold used to truncate small probability values
 #'  before taking logarithms when \code{log.p = TRUE}.
 #' @param tails Numeric. Threshold used to generate probabilities for sampling.
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
 #'
 #' @returns A vector of cumulative probability densities
 #' @noRd
 drpald_helper <- function(q, mu = 0, sigma = 1, tau = 0.5,
                           lower.tail = TRUE, log.p = FALSE,
-                          n.quad = 7, thresh = 1e-20, tails = 35){
-
-  # check user-defined arguments are valid
-  check_function_args(
-    numeric_args = list(q = q, mu = mu, sigma = sigma, tau = tau,
-                        n.quad = n.quad, thresh = thresh, tails = tails),
-    length_args = list(q = q, mu = mu, sigma = sigma, tau = tau,
-                       lower.tail = lower.tail, log.p = log.p,
-                       n.quad = n.quad, thresh = thresh, tails = tails),
-    range_args = list(sigma = sigma, tau = tau, n.quad = n.quad,
-                      thresh = thresh, tails = tails),
-    logical_args = list(lower.tail = lower.tail, log.p = log.p),
-    min_l = list(q = 1, mu = 1, sigma = 1, tau = 1,
-                 lower.tail = 1, log.p = 1,
-                 n.quad = 1, thresh = 1, tails = 1),
-    max_l = list(q = Inf, mu = 1, sigma = 1, tau = 1,
-                 lower.tail = 1, log.p = 1,
-                 n.quad = 1, thresh = 1, tails = 1),
-    min_range = list(sigma = 0, tau = 0, n.quad = 1, thresh = 0, tails = 1),
-    max_range = list(sigma = Inf, tau = 1, n.quad = Inf,
-                     thresh = Inf, tails = Inf),
-    inclusive = list(sigma = "bottom", tau = "exclusive", n.quad = "bottom",
-                     thresh = "exclusive", tails = "bottom")
-  )
+                          n.quad = 7, thresh = 1e-20, tails = 35,
+                          theta = NULL, weights = NULL){
 
   if(sigma >= 1){
     lower <- floor(mu - tails*sigma)
@@ -135,7 +150,8 @@ drpald_helper <- function(q, mu = 0, sigma = 1, tau = 0.5,
     k <- (q+1):upper
   }
 
-  result = sum(drdald(k, mu, sigma, tau, n.quad, thresh))
+  result = sum(drdald_helper(k, mu, sigma, tau, n.quad, thresh,
+                      theta = theta, weights = weights))
 
   if(log.p){
     result = log(result)
@@ -145,6 +161,8 @@ drpald_helper <- function(q, mu = 0, sigma = 1, tau = 0.5,
 
 }
 
+#' The Rounded Asymmetric Laplace Distribution
+#'
 #' Returns the Cumulative Distribution Function for the rounded asymmetric Laplace distribution
 #'
 #' @param q Vector of quantiles.
@@ -159,6 +177,8 @@ drpald_helper <- function(q, mu = 0, sigma = 1, tau = 0.5,
 #' @param thresh Numeric. Threshold used to truncate small probability values
 #'  before taking logarithms when \code{log.p = TRUE}.
 #' @param tails Numeric. Threshold used to generate probabilities for sampling.
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
 #'
 #' @returns A vector of cumulative probability densities
 #' @export
@@ -175,7 +195,8 @@ drpald_helper <- function(q, mu = 0, sigma = 1, tau = 0.5,
 #' drpald(q = q, mu = mu, sigma = sigma, tau = tau, lower.tail = FALSE)
 drpald <- function(q, mu = 0, sigma = 1, tau = 0.5,
                    lower.tail = TRUE, log.p = FALSE,
-                   n.quad = 7, thresh = 1e-20, tails = 35){
+                   n.quad = 7, thresh = 1e-20, tails = 35,
+                   theta = NULL, weights = NULL){
 
   # check user-defined arguments are valid
   check_function_args(
@@ -184,19 +205,21 @@ drpald <- function(q, mu = 0, sigma = 1, tau = 0.5,
     length_args = list(q = q, mu = mu, sigma = sigma, tau = tau,
                        lower.tail = lower.tail, log.p = log.p,
                        n.quad = n.quad, thresh = thresh, tails = tails),
-    range_args = list(sigma = sigma, tau = tau, n.quad = n.quad,
-                      thresh = thresh, tails = tails),
+    range_args = list(sigma = sigma, tau = tau,
+                      n.quad = n.quad, thresh = thresh, tails = tails),
     logical_args = list(lower.tail = lower.tail, log.p = log.p),
     min_l = list(q = 1, mu = 1, sigma = 1, tau = 1,
                  lower.tail = 1, log.p = 1,
                  n.quad = 1, thresh = 1, tails = 1),
     max_l = list(q = Inf, mu = Inf, sigma = Inf, tau = Inf,
-                 lower.tail = 1, log.p = 1, n.quad = 1, thresh = 1, tails = 1),
-    min_range = list(sigma = 0, tau = 0, n.quad = 1, thresh = 0, tails = 1),
-    max_range = list(sigma = Inf, tau = 1, n.quad = Inf,
-                     thresh = Inf, tails = Inf),
-    inclusive = list(sigma = "bottom", tau = "exclusive", n.quad = "bottom",
-                     thresh = "exclusive", tails = "bottom")
+                 lower.tail = 1, log.p = 1,
+                 n.quad = 1, thresh = 1, tails = 1),
+    min_range = list(sigma = 0, tau = 0,
+                     n.quad = 1, thresh = 0, tails = 1),
+    max_range = list(sigma = Inf, tau = 1,
+                     n.quad = Inf, thresh = Inf, tails = Inf),
+    inclusive = list(sigma = "bottom", tau = "exclusive",
+                     n.quad = "bottom", thresh = "exclusive", tails = "bottom")
   )
 
   n = length(q)
@@ -204,7 +227,7 @@ drpald <- function(q, mu = 0, sigma = 1, tau = 0.5,
   # cdf with constant mu, sigma, tau
   if(n == 1 | (length(mu) == 1 & length(sigma) == 1 & length(tau) == 1)){
     result = sapply(q, drpald_helper, mu[1], sigma[1], tau[1], lower.tail, log.p,
-                    n.quad, thresh, tails)
+                    n.quad, thresh, tails, theta, weights)
   }
 
   # cdf with changing mu, sigma
@@ -220,7 +243,8 @@ drpald <- function(q, mu = 0, sigma = 1, tau = 0.5,
     for(i in 1:n){
       result[i] = drpald_helper(q[i], mu_vec[i], sigma_vec[i], tau_vec[i],
                                 lower.tail, log.p,
-                                n.quad, thresh, tails)
+                                n.quad, thresh, tails,
+                                theta, weights)
     }
 
   }
@@ -244,20 +268,6 @@ drpald <- function(q, mu = 0, sigma = 1, tau = 0.5,
 #' @noRd
 drrald_helper <- function(n, type = c("floor", "ceil", "nearest"),
                           mu = 0, sigma = 1, tau = 0.5, tails = 35){
-
-  # check if user-defined arguments are valid
-  check_function_args(
-    numeric_args = list(n = n, mu = mu, sigma = sigma, tau = tau, tails = tails),
-    length_args = list(n = n, type = type, mu = mu, sigma = sigma, tau = tau,
-                       tails = tails),
-    range_args = list(n = n, sigma = sigma, tau = tau, tails = tails),
-    character_args = list(type = type),
-    min_l = list(n = 1, type = 1, mu = 1, sigma = 1, tau = 1, tails = 1),
-    max_l = list(n = Inf, type = 1, mu = 1, sigma = 1, tau = 1, tails = 1),
-    min_range = list(n = 1, sigma = 0, tau = 0, tails = 1),
-    max_range = list(n = Inf, sigma = Inf, tau = 1, tails = Inf),
-    inclusive = list(n = TRUE, sigma = TRUE, tau = FALSE, tails = TRUE)
-  )
 
   n = floor(n)
 
@@ -287,6 +297,8 @@ drrald_helper <- function(n, type = c("floor", "ceil", "nearest"),
 
 }
 
+#' The Rounded Asymmetric Laplace Distribution
+#'
 #' Returns randomly generated values from the rounded asymmetric Laplace distribution
 #'
 #' @param n Number of observations. When \code{length(n) > 1}, the number of
@@ -356,39 +368,6 @@ drrald <- function(n, type = c("floor", "ceil", "nearest"),
 
 }
 
-
-#' Helper function for \code{"pald"} to get the Cumulative Distribution Function for the asymmetric Laplace distribution
-#'
-#' @param x Numeric. Quantile to evaluate.
-#' @param mu Numeric. Value used for the location parameter.
-#' @param sigma Numeric. Value used for the scale parameter.
-#' @param tau Numeric. Value used for the skewness parameter.
-#'
-#' @returns Numeric cumulative probability density of \code{"x"}.
-#' @noRd
-pald_helper <- function(x, mu = 0, sigma = 1, tau = 0.5){
-
-  # check user-defined arguments are valid
-  check_function_args(
-    numeric_args = list(x = x, mu = mu, sigma = sigma, tau = tau),
-    length_args = list(x = x, mu = mu, sigma = sigma, tau = tau),
-    range_args = list(sigma = sigma, tau = tau),
-    min_l = list(x = 1, mu = 1, sigma = 1, tau = 1),
-    max_l = list(x = 1, mu = 1, sigma = 1, tau = 1),
-    min_range = list(sigma = 0, tau = 0),
-    max_range = list(sigma = Inf, tau = 1),
-    inclusive = list(sigma = TRUE, tau = FALSE)
-  )
-
-  if(x<mu){
-    prob = tau*exp((1-tau)*(x-mu)/sigma)
-  } else{
-    prob = 1-(1-tau)*exp(-(tau)*(x-mu)/sigma)
-  }
-
-  return(prob)
-}
-
 #' Get the Cumulative Distribution Function for the Asymmetric Laplace distribution
 #'
 #' @param x  Vector of quantiles.
@@ -400,65 +379,11 @@ pald_helper <- function(x, mu = 0, sigma = 1, tau = 0.5){
 #' @noRd
 pald <- function(x, mu = 0, sigma = 1, tau = 0.5){
 
-  # check user-defined arguments are valid
-  check_function_args(
-    numeric_args = list(x = x, mu = mu, sigma = sigma, tau = tau),
-    length_args = list(x = x, mu = mu, sigma = sigma, tau = tau),
-    range_args = list(sigma = sigma, tau = tau),
-    min_l = list(x = 1, mu = 1, sigma = 1, tau = 1),
-    max_l = list(x = Inf, mu = Inf, sigma = Inf, tau = Inf),
-    min_range = list(sigma = 0, tau = 0),
-    max_range = list(sigma = Inf, tau = 1),
-    inclusive = list(sigma = "bottom", tau = "exclusive")
+  ifelse(
+    x < mu,
+    tau * exp((1 - tau) * (x - mu) / sigma),
+    1 - (1 - tau) * exp(-tau * (x - mu) / sigma)
   )
-
-  n = length(x)
-
-  # get cdf when object is a matrix
-  if(is.matrix(x)==TRUE){
-
-    # constant parameter values
-    if(length(mu) == 1 & length(sigma) == 1 & length(tau) == 1){
-      cdfs = mapply(pald_helper, x, mu[1], sigma[1], tau[1])
-      result = matrix(cdfs, nrow = nrow(x), ncol = ncol(x))
-    }
-    # changing parameter values
-    else {
-      cdfs = rep(NA, n)
-      mu_vec = vectorize_parameter(mu, n)
-      sigma_vec = vectorize_parameter(sigma, n)
-      tau_vec = vectorize_parameter(tau, n)
-      for(i in 1:n){
-        cdfs[i] = pald_helper(x[i], mu_vec[i], sigma_vec[i], tau_vec[i])
-      }
-      result = matrix(cdfs, nrow = nrow(x), ncol = ncol(x))
-    }
-  }
-  # get cdf when object is vector
-  else{
-
-    result = rep(NA, n)
-
-    # get cdf where tau, mu, sigma are constant
-    if(length(mu) == 1 & length(sigma) == 1 & length(tau) == 1){
-      for(i in 1:n){
-        result[i] = pald_helper(x[i], mu[1], sigma[1], tau[1])
-      }
-    }
-    # get cdf where parameters change values
-    else if(length(mu)>1 | length(sigma)>1 | length(tau)>1){
-
-      mu_vec = vectorize_parameter(mu, n)
-      sigma_vec = vectorize_parameter(sigma, n)
-      tau_vec = vectorize_parameter(tau, n)
-
-      for(i in 1:n){
-        result[i] = pald_helper(x[i], mu_vec[i], sigma_vec[i], tau_vec[i])
-      }
-    }
-  }
-
-  return(result)
 
 }
 

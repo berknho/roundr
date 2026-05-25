@@ -1,3 +1,55 @@
+#' Helper function for \code{"drdnorm"} to return the probability mass function for the rounded normal distribution
+#'
+#' @param x Vector of quantiles.
+#' @param mu Vector of means.
+#' @param sigma Vector of standard deviations.
+#' @param n.quad Numeric. The degree of a Legendre polynomial used for
+#'  approximation.
+#' @param thresh Numeric. Threshold used to truncate small probability values
+#'  before taking logarithms when \code{log.p = TRUE}.
+#' @param log Logical. If TRUE, probabilities p are given as log(p).
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
+#'
+#' @returns A vector of densities.
+#' @noRd
+drdnorm_helper <- function(x, mu, sigma, n.quad, thresh, log, theta, weights){
+
+  # initialize values for density
+  dens <- rep(if(log) -Inf else 0, length(x))
+
+  # get indexes on where to calculate density
+  idx <- x %% 1 == 0
+  n = length(x)
+  mu_vec = vectorize_parameter(mu, n)
+  sigma_vec = vectorize_parameter(sigma, n)
+
+  if(any(idx)){
+    vals = get_density(
+      n.quad = n.quad,
+      x = x[idx],
+      dist = "normal",
+      mu = mu_vec[idx],
+      sigma = sigma_vec[idx],
+      theta = theta,
+      weights = weights
+    )
+
+    if(log){
+      vals[vals < thresh] = thresh
+      vals = log(vals)
+    }
+
+    dens[idx] <- vals
+
+  }
+
+  return(dens)
+
+}
+
+#' The Rounded Normal Distribution
+#'
 #' Returns the probability mass function for the rounded normal distribution
 #'
 #' @param x Vector of quantiles.
@@ -8,6 +60,8 @@
 #' @param thresh Numeric. Threshold used to truncate small probability values
 #'  before taking logarithms when \code{log.p = TRUE}.
 #' @param log Logical. If TRUE, probabilities p are given as log(p).
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
 #'
 #' @returns A vector of densities.
 #' @export
@@ -22,8 +76,8 @@
 #' sigma <- 2
 #' drdnorm(x = y, mu = mu, sigma = sigma, log = TRUE)
 drdnorm <- function(x, mu = 0, sigma = 1,
-                    n.quad = 7, thresh = 1e-20,
-                    log = FALSE){
+                    n.quad = 7, thresh = 1e-20, log = FALSE,
+                    theta = NULL, weights = NULL){
 
   # check if user-defined arguments are valid
   check_function_args(
@@ -33,7 +87,8 @@ drdnorm <- function(x, mu = 0, sigma = 1,
                        thresh = thresh, log = log),
     range_args = list(sigma = sigma, n.quad = n.quad, thresh = thresh),
     logical_args = list(log = log),
-    min_l = list(x = 1, mu = 1, sigma = 1, n.quad = 1, thresh = 1, log = 1),
+    min_l = list(x = 1, mu = 1, sigma = 1,
+                 n.quad = 1, thresh = 1, log = 1),
     max_l = list(x = Inf, mu = Inf, sigma = Inf,
                  n.quad = 1, thresh = 1, log = 1),
     min_range = list(sigma = 0, n.quad = 1, thresh = 0),
@@ -41,35 +96,10 @@ drdnorm <- function(x, mu = 0, sigma = 1,
     inclusive = list(sigma = "bottom", n.quad = "bottom", thresh = "exclusive")
   )
 
+  check_quadrature(theta, weights)
+
   ## computing density ##
-
-  # get indexes where element is not integer
-  na_idx = which(x %% 1 != 0)
-  # get densities for integer input
-  x_calc = x[x %% 1 == 0]
-
-  if(length(x_calc) > 0){
-    dens = get_density(n.quad = n.quad, x = x_calc,
-                       mu = mu, sigma = sigma, dist = "normal")
-
-    if(log){
-      dens[dens<thresh] = thresh
-      dens = log(dens)
-    }
-
-  }
-  # return 0 if no calculations necessary
-  else{
-    return(rep(0, length(x)))
-  }
-
-  # insert 0s in vector for non integer elements
-  if(length(na_idx) > 0){
-    for(i in 1:length(na_idx)){
-      dens = append(dens, 0, after = na_idx[i]-1)
-    }
-  }
-
+  dens <- drdnorm_helper(x, mu, sigma, n.quad, thresh, log, theta, weights)
   return(dens)
 
 }
@@ -87,32 +117,15 @@ drdnorm <- function(x, mu = 0, sigma = 1,
 #' @param thresh Numeric. Threshold used to truncate small probability values
 #'  before taking logarithms when \code{log.p = TRUE}.
 #' @param tails Numeric. Threshold used to generate probabilities for sampling.
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
 #'
 #' @returns Cumulative probability density for the given quantile.
 #' @noRd
 drpnorm_helper <- function(q, mu = 0, sigma = 1,
                            lower.tail = TRUE, log.p = FALSE,
-                           n.quad = 7, thresh = 1e-20, tails = 10){
-
-  # check if user-defined arguments are valid
-  check_function_args(
-    numeric_args = list(q = q, mu = mu, sigma = sigma,
-                        n.quad = n.quad, thresh = thresh, tails = tails),
-    length_args = list(q = q, mu = mu, sigma = sigma,
-                       lower.tail = lower.tail, log.p = log.p,
-                       n.quad = n.quad, thresh = thresh, tails = tails),
-    range_args = list(sigma = sigma, n.quad = n.quad,
-                      thresh = thresh, tails = tails),
-    logical_args = list(lower.tail = lower.tail, log.p = log.p),
-    min_l = list(q = 1, mu = 1, sigma = 1, lower.tail = 1, log.p = 1,
-                 n.quad = 1, thresh = 1, tails = 1),
-    max_l = list(q = Inf, mu = Inf, sigma = Inf, lower.tail = 1, log.p = 1,
-                 n.quad = 1, thresh = 1, tails = 1),
-    min_range = list(sigma = 0, n.quad = 1, thresh = 0, tails = 1),
-    max_range = list(sigma = Inf, n.quad = Inf, thresh = Inf, tails = Inf),
-    inclusive = list(sigma = "bottom", n.quad = "bottom", thresh = "exclusive",
-                     tails = "bottom")
-  )
+                           n.quad = 7, thresh = 1e-20, tails = 10,
+                           theta = NULL, weights = NULL){
 
   # calculate cdf
   if(sigma >= 1){
@@ -129,7 +142,7 @@ drpnorm_helper <- function(q, mu = 0, sigma = 1,
     k <- (q+1):upper
   }
 
-  result = sum(drdnorm(k, mu, sigma, n.quad, thresh))
+  result = sum(drdnorm_helper(k, mu, sigma, n.quad, thresh, log = FALSE, theta = theta, weights = weights))
 
   if(log.p){
     result = log(result)
@@ -138,6 +151,8 @@ drpnorm_helper <- function(q, mu = 0, sigma = 1,
   return(result)
 }
 
+#' The Rounded Normal Distribution
+#'
 #' Returns the Cumulative Distribution Function for the rounded normal distribution
 #'
 #' @param q Vector of quantiles.
@@ -151,6 +166,8 @@ drpnorm_helper <- function(q, mu = 0, sigma = 1,
 #' @param thresh Numeric. Threshold used to truncate small probability values
 #'  before taking logarithms when \code{log.p = TRUE}.
 #' @param tails Numeric. Threshold used to generate probabilities for sampling.
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
 #' @returns Vector of cumulative probability densities for the given quantiles.
 #' @export
 #'
@@ -165,7 +182,8 @@ drpnorm_helper <- function(q, mu = 0, sigma = 1,
 #'
 #' drpnorm(q = q, mu = mu, sigma = sigma, lower.tail = FALSE)
 drpnorm <- function(q, mu = 0, sigma = 1, lower.tail = TRUE, log.p = FALSE,
-                    n.quad = 7, thresh = 1e-20, tails = 10){
+                    n.quad = 7, thresh = 1e-20, tails = 10,
+                    theta = NULL, weights = NULL){
 
   # check if user-defined arguments are valid
   check_function_args(
@@ -187,6 +205,8 @@ drpnorm <- function(q, mu = 0, sigma = 1, lower.tail = TRUE, log.p = FALSE,
                      tails = "bottom")
   )
 
+  check_quadrature(theta, weights)
+
 
   # calculate cdf
   n = length(q)
@@ -194,7 +214,7 @@ drpnorm <- function(q, mu = 0, sigma = 1, lower.tail = TRUE, log.p = FALSE,
   # cdf with constant mu, sigma
   if(n == 1 | (length(mu) == 1 & length(sigma) == 1)){
     result = sapply(q, drpnorm_helper, mu, sigma, lower.tail, log.p,
-                    n.quad, thresh, tails)
+                    n.quad, thresh, tails, theta, weights)
   }
 
   # cdf with changing mu, sigma
@@ -208,7 +228,8 @@ drpnorm <- function(q, mu = 0, sigma = 1, lower.tail = TRUE, log.p = FALSE,
     # get cdf for each value
     for(i in 1:n){
       result[i] = drpnorm_helper(q[i], mu_vec[i], sigma_vec[i],
-                                 lower.tail, log.p, n.quad, thresh, tails)
+                                 lower.tail, log.p, n.quad, thresh, tails,
+                                 theta, weights)
     }
   }
 
@@ -230,20 +251,6 @@ drpnorm <- function(q, mu = 0, sigma = 1, lower.tail = TRUE, log.p = FALSE,
 #' @noRd
 drrnorm_helper <- function(n, type = c("floor", "ceil", "nearest"),
                            mu = 0, sigma = 1, tails = 10){
-
-  # check if user-defined arguments are valid
-  check_function_args(
-    numeric_args = list(n = n, mu = mu, sigma = sigma, tails = tails),
-    length_args = list(n = n, type = type,
-                       mu = mu, sigma = sigma, tails = tails),
-    range_args = list(n = n, sigma = sigma, tails = tails),
-    character_args = list(type = type),
-    min_l = list(n = 1, type = 1, mu = 1, sigma = 1, tails = 1),
-    max_l = list(n = Inf, type = 1, mu = 1, sigma = 1, tails = 1),
-    min_range = list(n = 1, sigma = 0, tails = 1),
-    max_range = list(n = Inf, sigma = Inf, tails = Inf),
-    inclusive = list(n = "bottom", sigma = "bottom", tails = "bottom")
-  )
 
   # generate value
   if(sigma >= 1){
@@ -272,6 +279,8 @@ drrnorm_helper <- function(n, type = c("floor", "ceil", "nearest"),
 
 }
 
+#' The Rounded Normal Distribution
+#'
 #' Returns randomly generated values from the rounded normal distribution
 #'
 #' @param n Number of observations. When \code{length(n) > 1}, the number of

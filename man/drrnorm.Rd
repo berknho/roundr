@@ -2,7 +2,7 @@
 % Please edit documentation in R/normal.R
 \name{drrnorm}
 \alias{drrnorm}
-\title{Returns randomly generated values from the rounded normal distribution}
+\title{The Rounded Normal Distribution}
 \usage{
 drrnorm(n, type = c("floor", "ceil", "nearest"), mu = 0, sigma = 1, tails = 10)
 }

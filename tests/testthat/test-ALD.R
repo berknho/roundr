@@ -19,7 +19,7 @@ test_that("drdald returns vector of densities", {
   # vector of parameters
   expect_equal(
     drdald(x = c(0, 1, 5), mu = c(0, 2), sigma = c(1, 4), tau = c(0.1, 0.2, 0.3)),
-    c(0.0466479624, 0.0810264848, 0.0446399528)
+    c(0.0776000579, 0.0328585399, 0.0472098196)
   )
   # matrix of parameters
   expect_equal(

@@ -2,3 +2,8 @@ inst/doc
 roundr.Rproj
 .Rhistory
 .Rproj.user
+.positai
+.RData
+.httr-oauth
+.DS_Store
+.quarto

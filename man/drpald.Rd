@@ -2,7 +2,7 @@
 % Please edit documentation in R/ALD.R
 \name{drpald}
 \alias{drpald}
-\title{Returns the Cumulative Distribution Function for the rounded asymmetric Laplace distribution}
+\title{The Rounded Asymmetric Laplace Distribution}
 \usage{
 drpald(
   q,
@@ -13,7 +13,9 @@ drpald(
   log.p = FALSE,
   n.quad = 7,
   thresh = 1e-20,
-  tails = 35
+  tails = 35,
+  theta = NULL,
+  weights = NULL
 )
 }
 \arguments{
@@ -37,6 +39,10 @@ approximation.}
 before taking logarithms when \code{log.p = TRUE}.}
 
 \item{tails}{Numeric. Threshold used to generate probabilities for sampling.}
+
+\item{theta}{Vector of nodes used for approximation.}
+
+\item{weights}{Vector of weights used for approximation.}
 }
 \value{
 A vector of cumulative probability densities

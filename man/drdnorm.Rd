@@ -2,9 +2,18 @@
 % Please edit documentation in R/normal.R
 \name{drdnorm}
 \alias{drdnorm}
-\title{Returns the probability mass function for the rounded normal distribution}
+\title{The Rounded Normal Distribution}
 \usage{
-drdnorm(x, mu = 0, sigma = 1, n.quad = 7, thresh = 1e-20, log = FALSE)
+drdnorm(
+  x,
+  mu = 0,
+  sigma = 1,
+  n.quad = 7,
+  thresh = 1e-20,
+  log = FALSE,
+  theta = NULL,
+  weights = NULL
+)
 }
 \arguments{
 \item{x}{Vector of quantiles.}
@@ -20,6 +29,10 @@ approximation.}
 before taking logarithms when \code{log.p = TRUE}.}
 
 \item{log}{Logical. If TRUE, probabilities p are given as log(p).}
+
+\item{theta}{Vector of nodes used for approximation.}
+
+\item{weights}{Vector of weights used for approximation.}
 }
 \value{
 A vector of densities.

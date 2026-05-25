@@ -29,7 +29,6 @@ vectorize_parameter <- function(parameter, desired_length){
 
 }
 
-
 #' Gets densities for `drd` functions.
 #'
 #' @param n.quad Numeric. The degree of a Legendre polynomial used for approximation.
@@ -39,34 +38,81 @@ vectorize_parameter <- function(parameter, desired_length){
 #' @param mu Vector of location parameters.
 #' @param sigma Vector of scale parameters.
 #' @param tau Vector of skewness parameters.
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
 #'
-#' @returns Vector of densities for a specified rounded distribution
-#' @importFrom statmod gauss.quad
 #' @importFrom stats pnorm
+#' @returns Vector of densities for a specified rounded distribution
 #' @noRd
-get_density <- function(n.quad, x, dist = c("normal", "ald"),
-                        mu, sigma, tau = NULL){
+get_density <- function(n.quad, x, dist,
+                        mu, sigma, tau = NULL,
+                        theta = NULL, weights = NULL){
 
-  quad <- statmod::gauss.quad(n = n.quad, kind = "legendre")
-  theta <- quad$nodes
-  w <- quad$weights
+  if(is.null(weights) || is.null(theta)){
+    quad <- get_quadrature(n.quad)
+    theta <- quad$nodes
+    weights <- quad$weights
+  }
+
   D.1 = outer(x, (theta+1)/2, "+")
   D.2 = outer(x, (theta-1)/2, "+")
 
   if(dist == "normal"){
-    dens = (stats::pnorm(D.1, mu, sigma) - stats::pnorm(D.2, mu, sigma)) %*% w/2
+    dens =
+      (stats::pnorm(D.1, mu, sigma) -
+       stats::pnorm(D.2, mu, sigma)) %*% weights/2
+
     dens = as.vector(dens)
   }
 
   else if(dist == "ald"){
-    dens = (pald(D.1, mu, sigma, tau) - pald(D.2, mu, sigma, tau)) %*% w/2
+    dens = (pald(D.1, mu, sigma, tau) -
+            pald(D.2, mu, sigma, tau)) %*% weights/2
+
     dens = as.vector(dens)
+
   }
 
   return(dens)
 
 }
 
+#' Retrieve cached Gauss-Legendre quadrature weights and nodes
+#'
+#' Internal helper function used to access Gauss-Legendre quadrature
+#' nodes and weights from [statmod::gauss.quad()]. Quadrature
+#' rules are computed once for each value of `n.quad` and stored in a
+#' private cache for reuse in subsequent calls.
+#'
+#' @param n.quad Numeric. Degree of the Gauss-Legendre quadrature rule.
+#'
+#' @importFrom statmod gauss.quad
+#' @returns A list with components:
+#' \describe{
+#'   \item{nodes}{Quadrature nodes.}
+#'   \item{weights}{Quadrature weights.}
+#' }
+#'
+#' @noRd
+get_quadrature <- local({
+
+  cache <- new.env(parent = emptyenv())
+
+  function(n.quad){
+
+    key <- as.character(n.quad)
+
+    if(!exists(key, envir = cache, inherits = FALSE)){
+
+      cache[[key]] <-
+        statmod::gauss.quad(n = n.quad, kind = "legendre")
+    }
+
+    cache[[key]]
+
+  }
+
+})
 
 #' Checks if object passed to function is numeric
 #'
@@ -115,6 +161,7 @@ check_length <- function(x, name, min_l = 1, max_l = Inf){
 #' @returns Error message when indicating object is not within range
 #' @noRd
 check_range <- function(x, name, inclusive = TRUE, min_val = -Inf, max_val = Inf){
+
   if(inclusive == "bottom"){
     if (any(x < min_val) || any(x >= max_val)){
       rlang::abort(
@@ -155,10 +202,10 @@ check_range <- function(x, name, inclusive = TRUE, min_val = -Inf, max_val = Inf
 #' @returns Error message when indicating object is not logical
 #' @noRd
 check_logical <- function(x, name) {
-  if (!is.logical(x)) {
-    rlang::abort(paste0("`", name, "` must be TRUE or FALSE."),
-                 class = "incompatible_type")
-  }
+    if (!is.logical(x)) {
+      rlang::abort(paste0("`", name, "` must be TRUE or FALSE."),
+                   class = "incompatible_type")
+    }
 }
 
 
@@ -174,6 +221,70 @@ check_character <- function(type, name){
     rlang::abort(paste0("`", type, "` must be one of 'floor', 'ceil', or 'nearest'."),
                  class = "incompatible_type")
   }
+}
+
+
+#' Checks if node and weight arguments are valid for G-L Quadrature
+#'
+#' @param theta Vector of nodes used for approximation.
+#' @param weights Vector of weights used for approximation.
+#' @param tolerance Numeric. Margin of error allowed when checking sum of weights.
+#'
+#' @returns Error message when indicating nodes and weights have invalid arguments.
+#' @noRd
+check_quadrature <- function(theta, weights, tolerance = 1e-8) {
+
+  supplied_theta   <- !is.null(theta)
+  supplied_weights <- !is.null(weights)
+
+  # nothing to check when both null
+  if (!supplied_theta && !supplied_weights) {
+    return(invisible(NULL))
+  }
+  # error when only one supplied
+  else if(xor(supplied_theta, supplied_weights)){
+    rlang::abort(
+      "`theta` and `weights` must either both be supplied or both be NULL.",
+      class = "incompatible_arguments"
+    )
+  }
+  # check theta, weight arguments when both supplied
+  else {
+
+    # check numeric
+    quad_args = list(theta = theta, weights = weights)
+    Map(check_numeric, quad_args, names(quad_args))
+
+    # check lengths are equal
+    if (length(theta) != length(weights)) {
+      rlang::abort(
+        "`theta` and `weights` must have the same length.",
+        class = "invalid_length"
+      )
+    }
+
+    ## check weights
+    # positive
+    range_args <- list(weights = weights)
+    Map(check_range,
+        range_args,
+        names(range_args),
+        list(weights = 0),
+        list(weights = 2),
+        inclusive = "inclusive")
+
+    # sum to 2
+    if (!isTRUE(all.equal(sum(weights), 2, tolerance = tolerance))) {
+      rlang::abort(
+        "`weights` must sum to 2.",
+        class = "invalid_weights"
+      )
+    }
+
+    invisible(NULL)
+
+  }
+
 }
 
 

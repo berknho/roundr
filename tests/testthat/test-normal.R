@@ -19,7 +19,7 @@ test_that("drdnorm returns vector of densities", {
   # vector of parameters
   expect_equal(
     drdnorm(x = c(0, 1, 5), mu = c(0, 2), sigma = c(1, 4)),
-    c(0.2310260119, 0.1668883854, 0.0367125536)
+    c(0.36874638, 0.0961977654, 0.00000703849148)
   )
   # matrix of parameters
   expect_equal(
